@@ -31,6 +31,8 @@ def test_tool_contracts_and_save_auth():
     tools = asyncio.run(server.list_tools())
     assert {t.name for t in tools} == {
         "knowledge_tools",
+        "knowledge_principles",
+        "knowledge_principle_save",
         "memory_prepare_links",
         "memory_link_knowledge",
         "memory_references",
@@ -435,7 +437,7 @@ def test_core_catalog_and_hidden_tool_cannot_execute():
     api = KnowledgeAPI("http://localhost:8000", "token", transport=httpx.MockTransport(handler))
     core = create_server(api, profile="core")
     assert {t.name for t in asyncio.run(core.list_tools())} == CORE_TOOLS
-    assert len(CORE_TOOLS) == 17
+    assert len(CORE_TOOLS) == 19
     with pytest.raises(ToolError):
         asyncio.run(core.call_tool("knowledge_retire", {}))
     assert requests == []
@@ -457,7 +459,7 @@ def test_task_profiles_replace_optional_tools_and_notify():
         # Exercise the registered callable with an isolated session context.
         switch = server._tool_manager.get_tool("knowledge_tools").fn
         result = await switch(context, "memory")
-        assert result["tool_count"] == 22
+        assert result["tool_count"] == 24
         names = {t.name for t in await server.list_tools()}
         assert "memory_link" in names and "knowledge_graph_assert" not in names
         await switch(context, "graph")

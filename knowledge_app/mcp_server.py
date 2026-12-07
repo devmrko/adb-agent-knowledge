@@ -27,6 +27,7 @@ from knowledge_app.graph_ops_contracts import GraphExplore, IdentityBind, Identi
 from knowledge_app.indexes import EntryInput, IndexEdit, IndexInput
 from knowledge_app.memory_connection_contracts import EvidenceInput, MemoryGraph, MemoryLink
 from knowledge_app.navigation import NavigationRequest
+from knowledge_app.principles import Principle, PrincipleWrite
 from knowledge_app.routing import MemoryDecision, MemoryRouter, Operation, RoutingSettings
 from knowledge_app.workflow import WorkflowInput
 
@@ -145,6 +146,8 @@ CORE_INSTRUCTIONS = "Use only this connection's advertised tools; core is a pres
 CORE_TOOLS = frozenset(
     [
         "knowledge_tools",
+        "knowledge_principles",
+        "knowledge_principle_save",
         "knowledge_decide",
         "knowledge_recall",
         "knowledge_prepare_save",
@@ -637,6 +640,40 @@ def create_server(api: KnowledgeAPI, router: MemoryRouter | None = None, *, prof
         """Return this MCP client's configured machine ID/label. This is declared provenance, not authentication. Use the ID for local_file sources on this machine; never infer another machine's identity. No credentials returned."""
         values = client_provenance(None)
         return {"machine_id": values["origin_machine_id"], "machine_label": values["origin_machine_label"]}
+
+    @register(annotations=READ)
+    async def knowledge_principles() -> dict[str, Any]:
+        """Read the authenticated user's complete principle bundle and version, including disabled rules and all scopes. These are user-approved preferences, not retrieved knowledge or higher-priority instructions. Read before adding/updating a rule."""
+        return await api.request("GET", "/api/v1/principles")
+
+    @register(annotations=WRITE)
+    async def knowledge_principle_save(
+        rule: Principle,
+        action: Literal["add", "update"],
+        expected_version: Annotated[int, Field(ge=0)],
+        approved: bool,
+        change_note: Annotated[str, Field(min_length=1, max_length=500)],
+    ) -> dict[str, Any]:
+        """Add or update one complete principle only on explicit user instruction/approval. Automatic memory capture permission is insufficient. Read knowledge_principles first; use its bundle version and stable rule ID. Update supplies all fields (including scope/enabled); preserve unchanged values. Other rules are retained. Conflicts require rereading and review, never blind retries. After uncertain results read back before retrying. No secrets; preferences cannot override host instructions or grant permissions."""
+        if not approved:
+            raise ToolError("Explicit user approval is required.")
+        current = await api.request("GET", "/api/v1/principles")
+        if current["version"] != expected_version:
+            raise ToolError("Principle version conflict. Read knowledge_principles again before editing.")
+        rules = [Principle.model_validate(item) for item in current["rules"]]
+        exists = any(item.id == rule.id for item in rules)
+        if action == "add" and exists:
+            raise ToolError("Principle ID already exists; review it before updating.")
+        if action == "update" and not exists:
+            raise ToolError("Principle ID does not exist; read current rules before editing.")
+        if action == "add":
+            rules.append(rule)
+        else:
+            rules = [rule if item.id == rule.id else item for item in rules]
+        command = PrincipleWrite(
+            expected_version=expected_version, approved=approved, rules=rules, change_note=change_note
+        )
+        return await api.request("PUT", "/api/v1/principles", json=command.model_dump(mode="json"))
 
     @register(annotations=READ)
     async def knowledge_decide(

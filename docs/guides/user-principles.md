@@ -66,3 +66,17 @@ GET `/api/v1/principles/history?offset=0&limit=10`. PUT은 전체 목록·`expec
 실패 시 차단을 포함합니다. 원칙 전달 성공만으로 모델 준수율을 주장하지 않습니다.
 
 Deployment verification (2026-11-03): A10 API and MCP updated; Oracle vk0014 migration succeeded. The approved six-rule bundle was stored via authenticated API at version 1, with one history revision. Live stdio prompt-hook test returned all six rules on Kev skip. 290 tests and ruff/format/mypy passed. The production web editor loaded successfully; browser automation timed out at its confirmation dialog, so a complete browser save interaction is not claimed.
+
+## MCP에서 원칙 조회·추가·수정
+
+- `knowledge_principles()`: 비활성 원칙을 포함한 전체 목록과 현재 버전을 조회합니다.
+- `knowledge_principle_save`: `action="add"`로 추가하고 `action="update"`로 수정합니다.
+
+먼저 조회한 `version`을 `expected_version`으로 전달합니다. `rule`에는 id, title, instruction,
+scope, enabled를 모두 넣으며, 수정하지 않는 필드도 기존 값을 유지합니다. 다른 원칙은 보존됩니다.
+사용자가 명시적으로 요청·승인한 변경만 `approved=true`와 변경 이유 `change_note`로 저장합니다.
+일반적인 기억 자동 저장 허용은 원칙 변경 허용이 아닙니다. 버전 충돌이나 응답 유실 시 다시 조회하고
+변경 여부를 확인합니다. 기존 API의 사용자 격리·변경 이력을 그대로 사용하며 Kev를 거치지 않습니다.
+
+core는 19개, memory는 24개 도구를 노출합니다. MCP 코드를 배포한 뒤 클라이언트를 재접속해야
+새 도구가 표시됩니다. 추가 DB 마이그레이션이나 API 변경은 필요하지 않습니다.

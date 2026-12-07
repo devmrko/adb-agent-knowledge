@@ -132,7 +132,7 @@ def test_mcp_principles_do_not_go_to_kev_or_add_tools():
             Router(),
             profile="memory",
         )
-        assert len(await server.list_tools()) == 22
+        assert len(await server.list_tools()) == 24
         result = await server.call_tool(
             "knowledge_decide", {"operation": "lookup", "text": "hello", "principle_scopes": ["global"]}
         )
@@ -141,3 +141,63 @@ def test_mcp_principles_do_not_go_to_kev_or_add_tools():
 
     asyncio.run(run())
     assert len(calls) == 1
+
+
+def test_mcp_single_rule_preserves_bundle_and_rejects_invalid_edits(knowledge):  # noqa: F811
+    import pytest
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    client, _, _ = knowledge
+    client.put("/api/v1/principles", json=command())
+    original = client.get("/api/v1/principles").json()["rules"]
+
+    def handler(request):
+        assert request.headers["Authorization"] == "Bearer alice"
+        response = client.request(
+            request.method,
+            str(request.url),
+            content=request.content,
+            headers={"Content-Type": "application/json"},
+        )
+        return httpx.Response(response.status_code, json=response.json())
+
+    async def run():
+        server = create_server(
+            KnowledgeAPI("http://localhost:8000", "alice", transport=httpx.MockTransport(handler)),
+            profile="core",
+        )
+        args = dict(
+            rule=dict(
+                id="new", title="간결하게", instruction="간결하게 설명한다.", scope="global", enabled=True
+            ),
+            action="add",
+            expected_version=1,
+            approved=True,
+            change_note="사용자가 추가 요청",
+        )
+        await server.call_tool("knowledge_principles", {})
+        await server.call_tool("knowledge_principle_save", args)
+        bundle = client.get("/api/v1/principles").json()
+        assert bundle["version"] == 2
+        assert [r["id"] for r in bundle["rules"]] == ["formal", "project", "disabled", "new"]
+        for override in [
+            dict(expected_version=1),
+            dict(approved=False, expected_version=2),
+            dict(expected_version=2),
+            dict(expected_version=2, action="update", rule=dict(id="missing", title="x", instruction="x")),
+        ]:
+            with pytest.raises(ToolError):
+                await server.call_tool("knowledge_principle_save", args | override)
+        args.update(action="update", expected_version=2)
+        args["rule"]["enabled"] = False
+        await server.call_tool("knowledge_principle_save", args)
+        bundle = client.get("/api/v1/principles").json()
+        assert bundle["version"] == 3
+        assert bundle["rules"][:3] == original
+        assert len(bundle["rules"]) == 4
+        assert not bundle["rules"][-1]["enabled"]
+        history = client.get("/api/v1/principles/history").json()["items"]
+        assert len(history) == 3
+        assert history[1]["rules"][-1]["enabled"]
+
+    asyncio.run(run())

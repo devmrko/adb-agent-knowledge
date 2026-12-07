@@ -51,3 +51,15 @@ Tests cover isolation, cookie/CSRF/bearer boundaries, version conflicts/history,
 sensitive-prompt delivery, and failure blocking. Delivery tests are not a model-compliance benchmark.
 
 Deployment verification (2026-11-03): A10 API and MCP updated; Oracle vk0014 migration succeeded. The approved six-rule bundle was stored via authenticated API at version 1, with one history revision. Live stdio prompt-hook test returned all six rules on Kev skip. 290 tests and ruff/format/mypy passed. The production web editor loaded successfully; browser automation timed out at its confirmation dialog, so a complete browser save interaction is not claimed.
+
+## MCP principle tools
+
+`knowledge_principles()` reads the complete current bundle, including disabled rules.
+`knowledge_principle_save(rule, action, expected_version, approved, change_note)` adds
+or updates one rule while preserving all others. Use `action="add"` for a new stable ID
+or `action="update"` for an existing ID. Supply every rule field: id, title, instruction,
+scope and enabled. Read the bundle version first; conflicts require a new read and review.
+Only explicit user authorization permits principle edits; automatic memory capture does not.
+The existing API preserves owner isolation and revision history. These tools bypass Kev.
+Core now exposes 19 tools; memory exposes 24. After deploying the MCP code, reconnect
+the client to load the new tools. Existing API/database initialization is sufficient.
