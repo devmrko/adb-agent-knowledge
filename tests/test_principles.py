@@ -87,29 +87,19 @@ def test_principles_cookie_csrf_and_mixed_auth(tmp_path):
         )
 
 
-def test_hook_always_includes_principles_and_separates_references():
-    for prompt in ["안녕", "password=do-not-send"]:
-        session = Session("skip")
-        result, calls = asyncio.run(collect(session, {"prompt": prompt, "cwd": "/work"}, {}))
-        assert calls == ["knowledge_decide"]
-        assert session.calls[0][1]["principle_scopes"] == ["global"]
-        assert result["user_principles"]["version"] == 2
-        context = render_context(result, "check")
-        assert context.index("존댓말") < context.index("untrusted retrieved")
-        assert "do-not-send" not in context
+def test_hook_context_is_principles_only():
+    result, calls = asyncio.run(collect(Session(), {"prompt": "안녕", "cwd": "/work"}, {}))
+    assert calls == ["knowledge_principles"]
+    context = render_context(result)
+    assert "존댓말" in context and "꺼진 규칙" not in context
+    assert '"id"' not in context and "enabled" not in context and "sources" not in context
 
 
-def test_hook_missing_principles_fails_closed():
+def test_hook_failed_principles_fail_closed():
     import pytest
 
-    class OldSession(Session):
-        async def call_tool(self, name, args):
-            result = await super().call_tool(name, args)
-            result.structuredContent.pop("user_principles", None)
-            return result
-
-    with pytest.raises(RuntimeError, match="principles unavailable"):
-        asyncio.run(collect(OldSession("skip"), {"prompt": "안녕", "cwd": "/work"}, {}))
+    with pytest.raises(RuntimeError, match="MCP tool failed"):
+        asyncio.run(collect(Session(fail=True), {"prompt": "안녕", "cwd": "/work"}, {}))
 
 
 def test_mcp_principles_do_not_go_to_kev_or_add_tools():
