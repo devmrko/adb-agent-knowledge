@@ -260,3 +260,5 @@ KEV는 0.165초였고 각 인덱스의 RDF 확인은 22초씩 걸렸습니다. V
 RDF 행마다 GET_MODEL 이름 변환을 반복하던 문제를 G_ID 선필터로 수정했습니다.
 KEV를 끄거나 훅 시간 제한을 늘리는 것으로 원인 수정을 대신하지 않습니다.
 측정·검증 한계는 [RDF 복구 설계](../design/0046-v3-recovery/design.md)를 참고하세요.
+
+다른 기기에서 HTTPS 방식으로 설정·전환하는 단계별 작업 명세: [memory-hook-http.md](memory-hook-http.md)
