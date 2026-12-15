@@ -70,9 +70,32 @@ async def collect(session, event, config):
     return {"user_principles": {"version": bundle["version"], "rules": rules}}, calls
 
 
+def http_headers(config):
+    # The token lives in its own 0600 file so the hook config never holds a secret.
+    path = Path(config["mcp_token_file"]).expanduser()
+    if path.stat().st_mode & 0o077:
+        raise ValueError("token file must not be readable by group or others")
+    token = path.read_text().strip()
+    if not token or any(c.isspace() for c in token):
+        raise ValueError("invalid token file")
+    return {"Authorization": "Bearer " + token}
+
+
 async def worker(event, config):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
+
+    url = config.get("mcp_url")
+    if url is not None:
+        from mcp.client.streamable_http import streamablehttp_client
+
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise ValueError("invalid mcp_url")
+        async with streamablehttp_client(url, headers=http_headers(config)) as (reader, writer, _):
+            async with ClientSession(reader, writer) as session:
+                await session.initialize()
+                payload, calls = await collect(session, event, config)
+                return {"payload": payload, "calls": calls}
 
     launcher = config["mcp_command"]
     if not isinstance(launcher, list) or not launcher or not all(isinstance(v, str) for v in launcher):

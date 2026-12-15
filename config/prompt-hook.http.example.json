@@ -1,0 +1,10 @@
+{
+  "mcp_url": "https://your-knowledge-host.example.com/knowledge-mcp",
+  "mcp_token_file": "/absolute/path/to/mcp-token",
+  "timeout_seconds": 35,
+  "scope_roots": {
+    "/absolute/path/to/your/project": "project:your-confirmed-project-key"
+  },
+  "followup_context": true,
+  "graph_mode": "auto"
+}

@@ -35,16 +35,28 @@ Kev skip도 실제 MCP 판단 호출이 끝난 결과입니다. 명시적인 과
 
 ## 준비
 
-macOS/Linux, Python 3.12+, 설치된 mcp 의존성, 정상 실행되는 stdio MCP 연결이 필요합니다.
+macOS/Linux, Python 3.12+, 설치된 mcp 의존성, 그리고 HTTP 또는 stdio MCP 연결이 필요합니다.
 현재 Windows용 프로세스 정리는 지원하지 않습니다.
 Codex CLI 0.165.0 / Claude Code 2.1.303 환경에서 점검했습니다.
 Claude의 onFailure:block 옵션은 2.1.295 이상이 필요합니다.
 
+연결 방식은 둘 중 하나를 고릅니다.
+
+**HTTP (권장, 2026-12-15부터 이 Mac 기본)** — 서버가 기기별 토큰으로 MCP를 HTTPS로 제공할 때.
+SSH 키도, 이 머신의 MCP 서버 프로세스도 필요 없습니다.
+
 ```sh
-cp config/prompt-hook.example.json /원하는/위치/prompt-hook.json
+cp config/prompt-hook.http.example.json /원하는/위치/prompt-hook.json
+umask 077; printf '%s\n' '<기기 토큰>' > /원하는/위치/mcp-token   # 셸 기록에 남기지 않으려면 편집기로 만든다
 ```
 
-JSON의 mcp_command는 실제 MCP 실행 명령 배열로 수정합니다. 기존 원격 SSH launcher도 지정할 수 있습니다.
+- `mcp_url`: `https://`로 시작하는 MCP 주소. 클라이언트 MCP 설정과 같은 주소를 씁니다.
+- `mcp_token_file`: 토큰 한 줄만 든 파일의 절대 경로. 그룹·다른 사용자 권한이 있으면(600이 아니면) 훅이 차단합니다.
+  같은 기기의 Claude/Codex MCP 설정과 같은 토큰을 쓰면 출처 기록이 그 기기로 남습니다.
+- `mcp_url`이 있으면 `mcp_command`는 무시합니다.
+
+**stdio** — `config/prompt-hook.example.json`을 복사하고 `mcp_command`를 실제 MCP 실행 명령 배열로 수정합니다.
+기존 원격 SSH launcher도 지정할 수 있습니다.
 scope_roots는 **확인된 프로젝트 폴더 → 실제 저장 scope 또는 scope 배열**을 지정합니다.
 하위 폴더는 가장 구체적인 등록 경로를 사용하고, 미등록 폴더에서는 global만 조회합니다.
 폴더 이름에서 프로젝트 ID를 추측하지 않습니다. 다른 프로젝트에도 쓰려면 명시적으로 매핑을 추가하세요.

@@ -144,3 +144,21 @@ def test_explicit_related_scopes_and_validation():
     for value in [[], [None], ["global"], ["project:"], ["project:has space"], ["project:x"] * 11]:
         with pytest.raises(ValueError):
             scopes_for("/work", {"scope_roots": {"/work": value}})
+
+
+def test_http_token_file_must_be_private(tmp_path):
+    import pytest
+
+    from scripts.memory_prompt_hook import http_headers
+
+    token = tmp_path / "token"
+    token.write_text("km-abc\n")
+    token.chmod(0o600)
+    assert http_headers({"mcp_token_file": str(token)}) == {"Authorization": "Bearer km-abc"}
+    token.chmod(0o644)
+    with pytest.raises(ValueError):
+        http_headers({"mcp_token_file": str(token)})
+    token.write_text("\n")
+    token.chmod(0o600)
+    with pytest.raises(ValueError):
+        http_headers({"mcp_token_file": str(token)})
