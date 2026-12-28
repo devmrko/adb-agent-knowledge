@@ -110,3 +110,5 @@ Foundation 자체 자료는 [내부 패키지](../packages/python-foundation/REA
 - [v3 source transfer / 원문 이관](guides/v3-source-transfer.md)
 
 - [v3 원문·검색 주 저장소와 이력](guides/v3-primary-store.md)
+
+- [검색 누락 점검과 인용 구간 검증](guides/retrieval-evidence.md)

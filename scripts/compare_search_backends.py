@@ -16,7 +16,7 @@ from knowledge_app.service import KnowledgeService, owner_id
 from knowledge_app.settings import Settings
 from python_foundation.database import sessions
 from python_foundation.security import Actor
-from scripts.evaluate_knowledge import aggregate, load_cases, metrics, percentile
+from scripts.evaluate_knowledge import aggregate, diagnose, load_cases, metrics, percentile
 
 
 def main():
@@ -67,7 +67,13 @@ def main():
                 elapsed = (perf_counter() - start) * 1000
                 ranked = [(r["knowledge_id"], r["revision_id"]) for r in result["items"]]
                 rows[backend].append(
-                    {"id": case.id, "metrics": metrics(case, ranked), "ranked": ranked, "latency_ms": elapsed}
+                    {
+                        "id": case.id,
+                        "metrics": metrics(case, ranked),
+                        "diagnosis": diagnose(case, ranked),
+                        "ranked": ranked,
+                        "latency_ms": elapsed,
+                    }
                 )
                 times[backend].append(elapsed)
             print(f"Case {i + 1}/{len(cases)}", flush=True)
