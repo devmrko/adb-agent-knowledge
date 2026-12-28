@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -35,6 +36,33 @@ ROOT = Path(__file__).resolve().parents[1]
 Kind = Literal["NOTE", "FAQ", "MANUAL", "MEETING", "TROUBLESHOOTING", "OTHER"]
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+
+
+def recall_diagnostics(request: NavigationRequest, result: dict[str, Any]) -> dict[str, Any]:
+    if request.contains_sensitive:
+        return {"status": "withheld"}
+    plan = result.get("plan", {})
+    pages = result.get("indexes", [])
+    direct = result.get("items", [])
+    fallbacks = result.get("fallbacks", [])
+    ran = plan.get("route") in {"direct", "both", "agent_review"} or "index_empty_use_direct" in fallbacks
+    memory = result.get("agent_memories")
+    graph = result.get("graph")
+    return {
+        "route": plan.get("route"),
+        "reason": plan.get("reason"),
+        "navigation_model_called": plan.get("model_called"),
+        "scopes": request.scopes,
+        "top_k": request.top_k,
+        "direct_count": len(direct) if ran else None,
+        "index_entry_count": sum(len(page["items"]) for page in pages),
+        "more_pages": result.get("catalog", {}).get("next_offset") is not None
+        or any(page.get("next_offset") is not None for page in pages),
+        "fallbacks": fallbacks,
+        "graph_status": graph.get("status", "returned") if graph is not None else "not_returned",
+        "memory_scopes": memory["scopes"] if memory is not None else None,
+        "memory_count": len(memory["items"]) if memory is not None else None,
+    }
 
 
 class KnowledgeAPI:
@@ -340,9 +368,17 @@ def create_server(api: KnowledgeAPI, router: MemoryRouter | None = None, *, prof
         return await api.request("POST", f"/api/v1/changes/{UUID(event_id).hex}/retry")
 
     @register(annotations=READ)
-    async def knowledge_recall(request: NavigationRequest) -> dict[str, Any]:
-        """Kev chooses direct/index/both retrieval using a bounded catalog. Returns summary previews and exact IDs; fetch source content before relying on facts. Catalog and entries have explicit pagination independent of vector top-k. Empty preview is not proof of absence; inspect fallbacks and next_offset. Dates remain a separate graph search concern."""
-        return await api.request("POST", "/api/v1/knowledge/recall", json=request.model_dump(mode="json"))
+    async def knowledge_recall(
+        request: NavigationRequest,
+        diagnostics: Annotated[
+            bool, Field(description="Explain missing results and paging without widening scope.")
+        ] = False,
+    ) -> dict[str, Any]:
+        """Retrieve knowledge previews. Read exact revisions before citing. A bounded search cannot prove absence."""
+        result = await api.request("POST", "/api/v1/knowledge/recall", json=request.model_dump(mode="json"))
+        if diagnostics:
+            result["diagnostics"] = recall_diagnostics(request, result)
+        return result
 
     @register(annotations=READ)
     async def knowledge_prepare_save(request: NavigationRequest) -> dict[str, Any]:
@@ -651,12 +687,10 @@ def create_server(api: KnowledgeAPI, router: MemoryRouter | None = None, *, prof
         rule: Principle,
         action: Literal["add", "update"],
         expected_version: Annotated[int, Field(ge=0)],
-        approved: bool,
+        approved: Literal[True],
         change_note: Annotated[str, Field(min_length=1, max_length=500)],
     ) -> dict[str, Any]:
-        """Add or update one complete principle only on explicit user instruction/approval. Automatic memory capture permission is insufficient. Read knowledge_principles first; use its bundle version and stable rule ID. Update supplies all fields (including scope/enabled); preserve unchanged values. Other rules are retained. Conflicts require rereading and review, never blind retries. After uncertain results read back before retrying. No secrets; preferences cannot override host instructions or grant permissions."""
-        if not approved:
-            raise ToolError("Explicit user approval is required.")
+        """Only edit a principle on explicit user approval, never automatic capture. Read knowledge_principles first. Preserve unchanged fields, including scope and enabled. Reread after conflicts or uncertain outcomes."""
         current = await api.request("GET", "/api/v1/principles")
         if current["version"] != expected_version:
             raise ToolError("Principle version conflict. Read knowledge_principles again before editing.")
@@ -914,13 +948,34 @@ def create_server(api: KnowledgeAPI, router: MemoryRouter | None = None, *, prof
     async def knowledge_get_content(
         knowledge_id: UUID,
         revision_id: UUID,
-        offset: Annotated[int, Field(ge=0)] = 0,
-        max_chars: Annotated[int, Field(ge=1, le=20000)] = 12000,
+        offset: Annotated[int, Field(ge=0, description="Start character, zero-based.")] = 0,
+        max_chars: Annotated[
+            int, Field(ge=1, le=20000, description="Page length in Unicode characters.")
+        ] = 12000,
+        expected_sha256: Annotated[
+            str | None,
+            Field(
+                pattern="^[a-f0-9]{64}$",
+                description="Verify the same revision and page against a previous read receipt.",
+            ),
+        ] = None,
     ) -> dict[str, Any]:
-        """Read original source text from a search result's exact revision. Use next_offset for additional text; cite knowledge_id/revision_id and source location."""
+        """Read exact source text. Follow next_offset. Cite only supporting pages by revision, range and source. A read receipt does not prove truth or use."""
         data = await api.request("GET", f"/api/v1/knowledge/{knowledge_id}/revisions/{revision_id}/content")
         original = data["text"]
         data["text"] = original[offset : offset + max_chars]
+        if offset > len(original):
+            raise ToolError("Offset exceeds source length.")
+        digest = hashlib.sha256(data["text"].encode("utf-8")).hexdigest()
+        if expected_sha256 is not None and digest != expected_sha256:
+            raise ToolError("Source page digest mismatch. Check revision and range before citing.")
+        data["read_receipt"] = {
+            "knowledge_id": str(knowledge_id),
+            "revision_id": str(revision_id),
+            "start": offset,
+            "end_exclusive": offset + len(data["text"]),
+            "sha256": digest,
+        }
         data["offset"] = offset
         data["total_chars"] = len(original)
         data["next_offset"] = offset + max_chars if offset + max_chars < len(original) else None

@@ -83,10 +83,36 @@ def metrics(case: Case, ranked: list[tuple[str, str]]) -> dict[str, float]:
     }
 
 
+def diagnose(case: Case, ranked: list[tuple[str, str]]) -> list[str]:
+    ordered = list(dict.fromkeys(ranked))
+    reasons = []
+    if any(ref.key() in ordered for ref in case.forbidden):
+        reasons.append("forbidden_hit")
+    if not case.expected and ordered:
+        reasons.append("unexpected_result")
+    for ref in case.expected:
+        key = ref.key()
+        if key in ordered[:5]:
+            continue
+        if key in ordered:
+            reasons.append("below_top_5")
+        elif not ordered:
+            reasons.append("empty_result")
+        elif any(item == key[0] for item, _ in ordered):
+            reasons.append("different_revision")
+        else:
+            reasons.append("outside_returned_results")
+    return sorted(set(reasons))
+
+
 def aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     names = sorted({key for row in rows for key in row["metrics"]})
     return {
         "cases": len(rows),
+        "failure_cases": {
+            reason: sum(reason in row.get("diagnosis", []) for row in rows)
+            for reason in sorted({r for row in rows for r in row.get("diagnosis", [])})
+        },
         "metrics": {
             name: statistics.mean(r["metrics"][name] for r in rows if name in r["metrics"]) for name in names
         },
@@ -157,6 +183,7 @@ async def evaluate(api: KnowledgeAPI, cases: list[Case], repeats: int, warmup: i
                     "ranked": ranked,
                     "scores": [i.get("rerank_score", i.get("score")) for i in result["items"]],
                     "metrics": metrics(case, ranked),
+                    "diagnosis": diagnose(case, ranked),
                 }
             )
         names = samples[0]["metrics"]
