@@ -16,6 +16,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.lowlevel import NotificationOptions
 from mcp.server.stdio import stdio_server
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
@@ -1175,12 +1176,34 @@ def create_server(api: KnowledgeAPI, router: MemoryRouter | None = None, *, prof
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tool-profile", choices=[*PROFILE_EXTRAS, "full"])
+    parser.add_argument("--transport", choices=["stdio", "streamable-http"], default="stdio")
+    parser.add_argument("--http-port", type=int)
     args = parser.parse_args()
     values = dotenv_values(ROOT / ".env")
     profile = (
         args.tool_profile or os.environ.get("MCP_TOOL_PROFILE") or values.get("MCP_TOOL_PROFILE") or "core"
     )
-    create_server(configured_api(), profile=profile).run(transport="stdio")
+    if args.transport == "stdio":
+        if args.http_port is not None:
+            parser.error("--http-port requires --transport streamable-http")
+        create_server(configured_api(), profile=profile).run(transport="stdio")
+        return
+
+    raw = os.environ.get("MCP_HTTP_PORT") or values.get("MCP_HTTP_PORT") or ""
+    try:
+        port = args.http_port if args.http_port is not None else int(raw)
+    except ValueError:
+        parser.error("Set --http-port or MCP_HTTP_PORT to an integer from 1 to 65535")
+    if not 1 <= port <= 65535:
+        parser.error("HTTP port must be between 1 and 65535")
+    server = create_server(configured_api(), profile=profile)
+    server.settings.host = "127.0.0.1"
+    server.settings.port = port
+    server.settings.streamable_http_path = "/mcp"
+    server.settings.transport_security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True, allowed_hosts=[f"127.0.0.1:{port}"], allowed_origins=[]
+    )
+    server.run(transport="streamable-http")
 
 
 if __name__ == "__main__":

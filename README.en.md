@@ -168,7 +168,7 @@ Default startup is for personal local development; public remote hosting needs a
 |---|---|
 | First installation and successful save/search | [Quickstart (Korean)](docs/guides/quickstart.md), [v3 setup](docs/guides/v3-primary-store.en.md) |
 | Choose models, hosts and multiple clients | [Architecture/models](docs/en/architecture-and-models.md), [multiple machines (Korean)](docs/guides/multi-machine-memory.md) |
-| Connect agents and check memory on every request | [MCP/skills (Korean)](docs/guides/agent-installation.md), [hooks](docs/guides/required-memory-hook.en.md) |
+| Connect agents and check memory on every request | [MCP/skills (Korean)](docs/guides/agent-installation.md), [hooks](docs/guides/required-memory-hook.en.md), [Per-device HTTP MCP server](docs/guides/mcp-http.md) |
 | Create and query relationships | [Oracle graph examples](docs/en/oracle-graph-examples.md), [evidence retrieval (Korean)](docs/guides/related-retrieval.md) |
 | Understand storage, retrieval and identifiers | [Agent Memory comparison](docs/guides/storage-backends.en.md), [v3 sources](docs/guides/v3-primary-store.en.md) |
 | Operate and recover changes | [History (Korean)](docs/guides/change-history.md), [operations (Korean)](docs/guides/knowledge-development.md) |

@@ -165,7 +165,7 @@ Oracle 비용·에이전트 사용료·선택한 원격 모델 비용은 각 서
 |---|---|
 | 처음 설치하고 첫 저장·검색까지 | [빠른 시작](docs/guides/quickstart.md), [v3 설치](docs/guides/v3-primary-store.md) |
 | 모델·실행 위치·다른 머신 연결 | [구성 선택](docs/guides/portable-setup.md), [여러 머신](docs/guides/multi-machine-memory.md) |
-| 에이전트와 매 요청 기억 확인 연결 | [MCP·스킬](docs/guides/agent-installation.md), [훅](docs/guides/required-memory-hook.md) |
+| 에이전트와 매 요청 기억 확인 연결 | [MCP·스킬](docs/guides/agent-installation.md), [훅](docs/guides/required-memory-hook.md), [기기별 HTTP MCP 서버](docs/guides/mcp-http.md) |
 | 관계를 만들고 SQL로 조회 | [Oracle 그래프 실습](docs/guides/oracle-graph-examples.md), [관계·근거 검색](docs/guides/related-retrieval.md) |
 | 저장 위치·검색 방식·식별자 | [Agent Memory와 앱 테이블 비교](docs/guides/storage-backends.md), [v3 원문](docs/guides/v3-primary-store.md) |
 | 변경·장애·운영 | [변경 이력](docs/guides/change-history.md), [개발·복구](docs/guides/knowledge-development.md) |
